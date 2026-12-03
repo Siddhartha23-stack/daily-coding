@@ -4,16 +4,21 @@ on:
   workflow_dispatch:
     inputs:
       run_id:
-        description: Run ID of the Daily Coding draft workflow
+        description: Successful run ID of the Daily Coding draft workflow
         required: true
         type: string
       problem_key:
-        description: Artifact subfolder, e.g. leetcode/1234-two-sum or codeforces/123A-problem
+        description: Draft folder key, e.g. leetcode/1-two-sum or codeforces/123a-problem
         required: true
         type: string
       submission_url:
         description: URL of your Accepted submission on the platform
         required: true
+        type: string
+      target_branch:
+        description: Existing branch to archive the accepted solution into
+        required: true
+        default: main
         type: string
       confirm_accepted:
         description: Confirm that you personally checked the platform verdict
@@ -32,15 +37,43 @@ jobs:
     if: ${{ inputs.confirm_accepted == 'yes' }}
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
+      - name: Validate destination branch name
+        env:
+          TARGET_BRANCH: ${{ inputs.target_branch }}
+        run: |
+          set -euo pipefail
+          git check-ref-format --branch "$TARGET_BRANCH"
+
+      - name: Checkout destination branch
         uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.target_branch }}
+          persist-credentials: true
+
+      - name: Validate source run and artifact
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN_ID: ${{ inputs.run_id }}
+        run: |
+          set -euo pipefail
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]] || { echo "run_id must be numeric"; exit 1; }
+          run_json="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID")"
+          echo "$run_json" | jq -e --arg repo "$GITHUB_REPOSITORY" \
+            '.repository.full_name == $repo and .path == ".github/workflows/daily-coding.yml" and .status == "completed" and .conclusion == "success"' >/dev/null \
+            || { echo "run_id must identify a successful Daily Coding workflow run in this repository"; exit 1; }
+          artifacts="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/artifacts")"
+          echo "$artifacts" | jq -e '[.artifacts[] | select(.name == "daily-solution-drafts" and .expired == false)] | length > 0' >/dev/null \
+            || { echo "The source run has no available daily-solution-drafts artifact"; exit 1; }
+
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: "20"
-      - name: Install email dependencies
+
+      - name: Install automation dependencies
         working-directory: automation
         run: npm install
+
       - name: Download generated draft artifact
         uses: actions/download-artifact@v4
         with:
@@ -48,39 +81,98 @@ jobs:
           run-id: ${{ inputs.run_id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path: automation/problems/pending
-      - name: Validate inputs and submission link
+
+      - name: Validate draft and accepted submission URL
         env:
           PROBLEM_KEY: ${{ inputs.problem_key }}
           SUBMISSION_URL: ${{ inputs.submission_url }}
         run: |
           set -euo pipefail
-          [[ "$PROBLEM_KEY" =~ ^(leetcode|codeforces)/[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || { echo "Invalid problem_key"; exit 1; }
-          [[ "$SUBMISSION_URL" =~ ^https://(leetcode\.com|codeforces\.com)/ ]] || { echo "Submission URL must be on LeetCode or Codeforces"; exit 1; }
-          test -f "automation/problems/pending/$PROBLEM_KEY/solution.py"
-          test -f "automation/problems/pending/$PROBLEM_KEY/problem.json"
+          node <<'NODE'
+          const fs = require('fs');
+          const path = require('path');
+
+          const key = process.env.PROBLEM_KEY || '';
+          const submission = process.env.SUBMISSION_URL || '';
+          if (!/^(leetcode|codeforces)\/[a-z0-9][a-z0-9-]{0,150}$/.test(key)) {
+            throw new Error('Invalid problem_key. Use the exact platform/problem-folder key from the artifact.');
+          }
+
+          let url;
+          try { url = new URL(submission); }
+          catch { throw new Error('submission_url must be a valid URL'); }
+
+          const allowed = key.startsWith('leetcode/')
+            ? url.protocol === 'https:' && url.hostname === 'leetcode.com' && /\/submissions\/\d+/.test(url.pathname)
+            : url.protocol === 'https:' && url.hostname === 'codeforces.com' &&
+              (/\/contest\/\d+\/submission\/\d+/.test(url.pathname) ||
+               /\/problemset\/submission\/\d+\/\d+/.test(url.pathname));
+          if (!allowed) throw new Error('submission_url must be a platform submission page for the selected platform.');
+
+          const root = path.resolve('automation/problems/pending');
+          const folder = path.resolve(root, key);
+          if (!folder.startsWith(root + path.sep)) throw new Error('Problem path escapes pending directory.');
+          const solution = path.join(folder, 'solution.py');
+          const metadataFile = path.join(folder, 'problem.json');
+          if (!fs.existsSync(solution) || !fs.existsSync(metadataFile)) {
+            throw new Error(`Draft not found in the selected artifact: ${key}`);
+          }
+          const metadata = JSON.parse(fs.readFileSync(metadataFile, 'utf8'));
+          if (metadata.platform !== key.split('/')[0]) {
+            throw new Error('Draft metadata platform does not match problem_key.');
+          }
+          if (!metadata.title || !metadata.url) {
+            throw new Error('Draft metadata is missing its title or original problem URL.');
+          }
+          NODE
+
       - name: Copy accepted draft into solved archive
         env:
           PROBLEM_KEY: ${{ inputs.problem_key }}
           SUBMISSION_URL: ${{ inputs.submission_url }}
-          TARGET: problems/${{ inputs.problem_key }}
         run: |
           set -euo pipefail
           TARGET="problems/$PROBLEM_KEY"
+          SOURCE="automation/problems/pending/$PROBLEM_KEY"
           test ! -e "$TARGET" || { echo "Target already exists; refusing to overwrite"; exit 1; }
           mkdir -p "$(dirname "$TARGET")"
-          cp -R "automation/problems/pending/$PROBLEM_KEY" "$TARGET"
-          node -e 'const fs=require("fs"); const p=process.env.TARGET; const f=p+"/problem.json"; const d=JSON.parse(fs.readFileSync(f,"utf8")); d.verdict="Accepted"; d.submissionUrl=process.env.SUBMISSION_URL; d.acceptedConfirmedByWorkflowInput=true; d.acceptedAt=new Date().toISOString(); fs.writeFileSync(f,JSON.stringify(d,null,2)+"\n"); fs.writeFileSync("automation/daily_problem.json",JSON.stringify({platform:d.platform,name:d.title,difficulty:d.difficulty,url:d.url,submissionUrl:d.submissionUrl,repositoryPath:p},null,2)+"\n");'
-      - name: Commit and push accepted solution only
+          cp -R "$SOURCE" "$TARGET"
+          node <<'NODE'
+          const fs = require('fs');
+          const path = require('path');
+          const key = process.env.PROBLEM_KEY;
+          const target = path.join('problems', key);
+          const metadataPath = path.join(target, 'problem.json');
+          const metadata = JSON.parse(fs.readFileSync(metadataPath, 'utf8'));
+          metadata.verdict = 'Accepted';
+          metadata.submissionUrl = process.env.SUBMISSION_URL;
+          metadata.acceptedConfirmedByWorkflowInput = true;
+          metadata.acceptedAt = new Date().toISOString();
+          fs.writeFileSync(metadataPath, JSON.stringify(metadata, null, 2) + '\n');
+          const status = {
+            platform: metadata.platform,
+            name: metadata.title,
+            difficulty: metadata.difficulty,
+            url: metadata.url,
+            submissionUrl: metadata.submissionUrl,
+            repositoryPath: target
+          };
+          fs.writeFileSync('automation/daily_problem.json', JSON.stringify(status, null, 2) + '\n');
+          NODE
+
+      - name: Commit and push accepted solution to selected branch
         env:
           PROBLEM_KEY: ${{ inputs.problem_key }}
+          TARGET_BRANCH: ${{ inputs.target_branch }}
         run: |
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add "problems/$PROBLEM_KEY" automation/daily_problem.json
+          git add -- "problems/$PROBLEM_KEY" automation/daily_problem.json
           git diff --cached --quiet && { echo "No changes to commit"; exit 1; }
           git commit -m "feat: record accepted $PROBLEM_KEY solution"
-          git push origin HEAD:${GITHUB_REF_NAME}
+          git push origin "HEAD:$TARGET_BRANCH"
+
       - name: Send accepted-solution email
         working-directory: automation
         env:
