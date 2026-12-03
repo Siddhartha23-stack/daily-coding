@@ -1,5 +1,4 @@
-
-name: Daily Coding Automation
+name: Daily Coding - Generate Drafts
 
 on:
   schedule:
@@ -7,37 +6,41 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
+  actions: read
 
 jobs:
-  automation:
+  generate:
     runs-on: ubuntu-latest
-
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: "20"
-
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
       - name: Install dependencies
         working-directory: automation
         run: npm install
-
-      - name: Run Daily Automation
+      - name: Generate solution drafts (no submission and no push)
         working-directory: automation
+        env:
+          AI_API_KEY: ${{ secrets.AI_API_KEY }}
+          AI_BASE_URL: ${{ secrets.AI_BASE_URL }}
+          AI_MODEL: ${{ secrets.AI_MODEL }}
+          OLLAMA_BASE_URL: ${{ vars.OLLAMA_BASE_URL || 'http://127.0.0.1:11434' }}
+          OLLAMA_MODEL: ${{ vars.OLLAMA_MODEL || 'qwen2.5-coder:7b' }}
+          CODEFORCES_HANDLE: ${{ vars.CODEFORCES_HANDLE }}
+          PLATFORMS: leetcode,codeforces
         run: node src/main.js
-        env:
-          GITHUB_USERNAME: ${{ secrets.REPO_USER }}
-          GITHUB_TOKEN: ${{ secrets.REPO_TOKEN }}
-          GITHUB_REPO: daily-coding
-          DAILY_CODING_PATH: ${{ github.workspace }}
-
-      - name: Send Daily Email Report
-        working-directory: automation
-        run: node src/scheduler/send_mail.js
-        env:
-          EMAIL_USER: ${{ secrets.EMAIL_USER }}
-          EMAIL_PASS: ${{ secrets.EMAIL_PASS }}
+      - name: Upload pending drafts for manual submit and acceptance
+        uses: actions/upload-artifact@v4
+        with:
+          name: daily-solution-drafts
+          path: automation/problems/pending/
+          if-no-files-found: error
+          retention-days: 14

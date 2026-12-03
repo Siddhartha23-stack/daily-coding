@@ -1,48 +1,30 @@
-const { execSync } = require('child_process');
+const { execFileSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const config = require('../config');
 
 class GitManager {
-  constructor() {
-    this.repoPath = config.github.localPath;
-  }
+  constructor() { this.repoPath = config.github.localPath; }
 
-  commitAndPush(platform, problemName, files) {
+  commitAndPush(platform, problemName, files, acceptance = {}) {
+    if (acceptance.accepted !== true || !/^https:\/\/(leetcode\.com|codeforces\.com)\//.test(acceptance.submissionUrl || '')) {
+      console.error('[Git] Refusing to push: accepted verdict and valid submission URL are required.');
+      return false;
+    }
     try {
-      console.log(`[Git] Processing commit for ${platform}: ${problemName}`);
-
-      // Ensure directory exists
-      if (!fs.existsSync(this.repoPath)) {
-        throw new Error(`Local repo path does not exist: ${this.repoPath}`);
-      }
-
-      // Configure git credentials
-      execSync('git config user.name "Siddhartha23-stack"', { cwd: this.repoPath });
-      execSync(`git config user.password "${config.github.token}"`, { cwd: this.repoPath });
-      execSync(`git remote set-url origin https://${config.github.username}:${config.github.token}@github.com/${config.github.username}/${config.github.repo}.git`, { cwd: this.repoPath });
-
-      // Stage all changes
-      execSync('git add -A', { cwd: this.repoPath, stdio: 'inherit' });
-
-      // Check if there are changes to commit
-      const status = execSync('git status --porcelain', { cwd: this.repoPath }).toString();
-      if (!status.trim()) {
-        console.log('[Git] No changes to commit.');
-        return false;
-      }
-
-      // Commit
-      const commitMsg = `feat(${platform}): solve ${problemName} [automated]\n\nCo-Authored-By: Claude Haiku 4.5 <noreply@anthropic.com>`;
-      execSync(`git commit -m "${commitMsg}"`, { cwd: this.repoPath, stdio: 'inherit' });
-
-      // Push
-      execSync('git push origin main', { cwd: this.repoPath, stdio: 'inherit' });
-
-      console.log('[Git] Successfully committed and pushed to GitHub!');
+      if (!fs.existsSync(this.repoPath)) throw new Error(`Repository path does not exist: ${this.repoPath}`);
+      const relFiles = files.map(f => path.relative(this.repoPath, path.resolve(this.repoPath, f)));
+      for (const file of relFiles) if (file.startsWith('..') || path.isAbsolute(file)) throw new Error('Refusing to stage a path outside the repository.');
+      execFileSync('git', ['config', 'user.name', 'daily-coding-bot'], { cwd: this.repoPath });
+      execFileSync('git', ['config', 'user.email', 'daily-coding-bot@users.noreply.github.com'], { cwd: this.repoPath });
+      execFileSync('git', ['add', '--', ...relFiles], { cwd: this.repoPath, stdio: 'inherit' });
+      const status = execFileSync('git', ['diff', '--cached', '--name-only'], { cwd: this.repoPath, encoding: 'utf8' }).trim();
+      if (!status) return false;
+      execFileSync('git', ['commit', '-m', `feat(${platform}): record accepted ${problemName}`], { cwd: this.repoPath, stdio: 'inherit' });
+      execFileSync('git', ['push', 'origin', 'HEAD'], { cwd: this.repoPath, stdio: 'inherit' });
       return true;
     } catch (error) {
-      console.error('[Git] Error during commit/push:', error.message);
+      console.error('[Git] Commit/push failed:', error.message);
       return false;
     }
   }

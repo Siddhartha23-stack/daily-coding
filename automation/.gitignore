@@ -1,0 +1,5 @@
+.env
+problems/pending/
+daily_problem.json
+__pycache__/
+*.pyc

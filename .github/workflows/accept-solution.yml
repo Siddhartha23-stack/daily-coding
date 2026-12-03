@@ -1,0 +1,90 @@
+name: Record Accepted Solution and Push
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Run ID of the Daily Coding draft workflow
+        required: true
+        type: string
+      problem_key:
+        description: Artifact subfolder, e.g. leetcode/1234-two-sum or codeforces/123A-problem
+        required: true
+        type: string
+      submission_url:
+        description: URL of your Accepted submission on the platform
+        required: true
+        type: string
+      confirm_accepted:
+        description: Confirm that you personally checked the platform verdict
+        required: true
+        type: choice
+        options:
+          - no
+          - yes
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  accepted:
+    if: ${{ inputs.confirm_accepted == 'yes' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install email dependencies
+        working-directory: automation
+        run: npm install
+      - name: Download generated draft artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: daily-solution-drafts
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: automation/problems/pending
+      - name: Validate inputs and submission link
+        env:
+          PROBLEM_KEY: ${{ inputs.problem_key }}
+          SUBMISSION_URL: ${{ inputs.submission_url }}
+        run: |
+          set -euo pipefail
+          [[ "$PROBLEM_KEY" =~ ^(leetcode|codeforces)/[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || { echo "Invalid problem_key"; exit 1; }
+          [[ "$SUBMISSION_URL" =~ ^https://(leetcode\.com|codeforces\.com)/ ]] || { echo "Submission URL must be on LeetCode or Codeforces"; exit 1; }
+          test -f "automation/problems/pending/$PROBLEM_KEY/solution.py"
+          test -f "automation/problems/pending/$PROBLEM_KEY/problem.json"
+      - name: Copy accepted draft into solved archive
+        env:
+          PROBLEM_KEY: ${{ inputs.problem_key }}
+          SUBMISSION_URL: ${{ inputs.submission_url }}
+          TARGET: problems/${{ inputs.problem_key }}
+        run: |
+          set -euo pipefail
+          TARGET="problems/$PROBLEM_KEY"
+          test ! -e "$TARGET" || { echo "Target already exists; refusing to overwrite"; exit 1; }
+          mkdir -p "$(dirname "$TARGET")"
+          cp -R "automation/problems/pending/$PROBLEM_KEY" "$TARGET"
+          node -e 'const fs=require("fs"); const p=process.env.TARGET; const f=p+"/problem.json"; const d=JSON.parse(fs.readFileSync(f,"utf8")); d.verdict="Accepted"; d.submissionUrl=process.env.SUBMISSION_URL; d.acceptedConfirmedByWorkflowInput=true; d.acceptedAt=new Date().toISOString(); fs.writeFileSync(f,JSON.stringify(d,null,2)+"\n"); fs.writeFileSync("automation/daily_problem.json",JSON.stringify({platform:d.platform,name:d.title,difficulty:d.difficulty,url:d.url,submissionUrl:d.submissionUrl,repositoryPath:p},null,2)+"\n");'
+      - name: Commit and push accepted solution only
+        env:
+          PROBLEM_KEY: ${{ inputs.problem_key }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "problems/$PROBLEM_KEY" automation/daily_problem.json
+          git diff --cached --quiet && { echo "No changes to commit"; exit 1; }
+          git commit -m "feat: record accepted $PROBLEM_KEY solution"
+          git push origin HEAD:${GITHUB_REF_NAME}
+      - name: Send accepted-solution email
+        working-directory: automation
+        env:
+          EMAIL_USER: ${{ secrets.EMAIL_USER }}
+          EMAIL_PASS: ${{ secrets.EMAIL_PASS }}
+          EMAIL_TO: ${{ secrets.EMAIL_TO }}
+        run: node src/scheduler/send_mail.js
