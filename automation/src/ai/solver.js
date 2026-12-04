@@ -21,8 +21,8 @@ async function generateSolution(problem) {
   const language = process.env.PREFERRED_LANGUAGE || 'python';
   const prompt = [
     'Solve this programming problem accurately.',
-    'Return only valid JSON with keys approach, code, time_complexity, space_complexity, edge_cases, test_cases.',
-    'code must be complete executable ' + language + ' code, with no markdown fences.',
+    'Return only valid JSON with keys approach, code, time_complexity, space_complexity, edge_cases, test_cases, test_harness. For LeetCode, test_harness must instantiate the submitted class and call the correct method with representative assertions, then print ALL_TESTS_PASSED only if all assertions pass. For Codeforces, test_harness must be an empty string because the platform supplies stdin/stdout samples.',
+    'code must be complete ' + language + ' code, with no markdown fences. For LeetCode use the platform class/method signature; for Codeforces provide a complete stdin/stdout program.',
     'edge_cases and test_cases must be arrays of strings. Respect the platform signature and constraints.',
     'Never claim the solution was submitted or accepted.',
     'Title: ' + problem.title,
@@ -72,6 +72,7 @@ async function generateSolution(problem) {
   }
   solution.edge_cases = Array.isArray(solution.edge_cases) ? solution.edge_cases : [];
   solution.test_cases = Array.isArray(solution.test_cases) ? solution.test_cases : [];
+  solution.test_harness = typeof solution.test_harness === 'string' ? solution.test_harness : '';
   solution.language = language;
   return solution;
 }
