@@ -108,7 +108,7 @@ class LeetCodeFetcher {
 
       const candidates = (pageData.problemsetQuestionList.questions || [])
         .filter(question =>
-          !question.paidOnly &&
+          !question.isPaidOnly &&
           question.titleSlug &&
           !seenIds.has(String(question.questionFrontendId))
         );
@@ -154,7 +154,7 @@ class LeetCodeFetcher {
       }
     `;
     const data = await this.graphql(query, { titleSlug }, 'questionData');
-    if (!data.question || data.question.paidOnly) {
+    if (!data.question || data.question.isPaidOnly) {
       throw new Error('Problem is unavailable or premium-only.');
     }
     return data.question;
