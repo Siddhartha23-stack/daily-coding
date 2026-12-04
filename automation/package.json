@@ -1,17 +1,16 @@
 {
   "name": "daily-coding-automation",
-  "version": "1.0.0",
-  "description": "Automated daily coding problem fetcher, solver, and GitHub pusher",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Cloud-based coding solution generation with explicit Accepted-verdict approval before GitHub archival",
   "main": "src/main.js",
   "scripts": {
     "run": "node src/main.js",
-    "setup": "node src/main.js",
-    "install-deps": "npm install"
+    "start:approval": "node src/scheduler/approval-server.js"
   },
   "dependencies": {
-    "axios": "^1.6.0",
-    "dotenv": "^16.3.1",
-    "node-cron": "^3.0.3",
-    "nodemailer": "^10.6.2"
+    "axios": "^1.7.9",
+    "dotenv": "^16.4.7",
+    "nodemailer": "^6.9.16"
   }
 }
