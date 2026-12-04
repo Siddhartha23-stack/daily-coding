@@ -1,18 +1,22 @@
-
 name: Daily Coding Automation
 
 on:
   schedule:
-    - cron: "30 3 * * *"
+    # 08:30 Asia/Kolkata (03:00 UTC)
+    - cron: "0 3 * * *"
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: daily-coding-generation
+  cancel-in-progress: false
 
 jobs:
-  automation:
+  generate-and-email:
     runs-on: ubuntu-latest
-
+    timeout-minutes: 10
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -26,18 +30,11 @@ jobs:
         working-directory: automation
         run: npm install
 
-      - name: Run Daily Automation
+      - name: Generate solution and request approval
         working-directory: automation
         run: node src/main.js
         env:
-          GITHUB_USERNAME: ${{ secrets.REPO_USER }}
-          GITHUB_TOKEN: ${{ secrets.REPO_TOKEN }}
-          GITHUB_REPO: daily-coding
-          DAILY_CODING_PATH: ${{ github.workspace }}
-
-      - name: Send Daily Email Report
-        working-directory: automation
-        run: node src/scheduler/send_mail.js
-        env:
-          EMAIL_USER: ${{ secrets.EMAIL_USER }}
-          EMAIL_PASS: ${{ secrets.EMAIL_PASS }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          APPROVAL_SERVICE_URL: ${{ secrets.APPROVAL_SERVICE_URL }}
+          APPROVAL_API_SECRET: ${{ secrets.APPROVAL_API_SECRET }}
+          PREFERRED_LANGUAGE: python
