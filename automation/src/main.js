@@ -104,7 +104,16 @@ async function createOrReuseIssue(owner, repo, problem, sourceDate) {
   }
 
   const solution = await generateSolution(problem);
-  const payload = { problem, solution, sourceDate };
+  const compactProblem = {
+    platform: problem.platform,
+    id: problem.id,
+    title: problem.title,
+    slug: problem.slug,
+    difficulty: problem.difficulty,
+    url: problem.url,
+    tags: problem.tags || []
+  };
+  const payload = { problem: compactProblem, solution, sourceDate };
   const title = '[Daily Coding] ' + problem.id + ' — ' + problem.title;
   const response = await axios.post(
     API_ROOT + '/repos/' + owner + '/' + repo + '/issues',
@@ -166,6 +175,11 @@ async function runDailyAutomation() {
   console.log('Preparing solution for: ' + problem.title + ' (' + sourceDate + ')');
 
   const { issue, payload } = await createOrReuseIssue(owner, repo, problem, sourceDate);
+  const labels = (issue.labels || []).map(label => typeof label === 'string' ? label : label.name);
+  if (labels.includes('archived')) {
+    console.log('This challenge is already archived. No duplicate email sent.');
+    return;
+  }
   await sendSolutionEmail(payload, issue);
 }
 
