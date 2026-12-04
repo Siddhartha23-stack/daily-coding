@@ -31,16 +31,44 @@ class CodeforcesFetcher {
         console.warn('Skipping Codeforces problem: ' + error.message);
       }
     }
-    throw new Error('Could not retrieve a usable Codeforces statement. Try again.');
+    throw new Error('Could not retrieve a usable Codeforces statement after direct and fallback requests. Try again.');
   }
 
   async fetchStatement(problem) {
     const url = 'https://codeforces.com/problemset/problem/' +
       problem.contestId + '/' + encodeURIComponent(problem.index);
-    const response = await axios.get(url, { headers: this.headers, timeout: 30000 });
-    const $ = cheerio.load(response.data);
+
+    let html;
+    try {
+      const response = await axios.get(url, {
+        headers: this.headers,
+        timeout: 20000
+      });
+      html = response.data;
+    } catch (directError) {
+      console.warn('Direct Codeforces statement request failed (' +
+        (directError.response?.status || directError.message) +
+        '); trying Jina Reader fallback.');
+
+      // GitHub-hosted runners may receive HTTP 403 from Codeforces.
+      // Jina Reader fetches the public page and returns its HTML representation.
+      const readerUrl = 'https://r.jina.ai/' + url;
+      const fallback = await axios.get(readerUrl, {
+        headers: {
+          'User-Agent': 'DailyCodingAutomation/1.0',
+          'X-Respond-With': 'html'
+        },
+        timeout: 60000,
+        responseType: 'text'
+      });
+      html = fallback.data;
+    }
+
+    const $ = cheerio.load(html);
     const statement = $('.problem-statement').first();
-    if (!statement.length) throw new Error('Public statement was not found.');
+    if (!statement.length) {
+      throw new Error('Problem statement was not found in the direct response or fallback response.');
+    }
 
     const title = statement.find('.title').first().text().trim() || problem.name;
     statement.find('.header, .time-limit, .memory-limit').remove();
@@ -53,6 +81,10 @@ class CodeforcesFetcher {
       const output = $(node).find('.output').first().text().trim();
       if (input && output) sampleTests.push({ input, output });
     });
+
+    if (description.length < 100) {
+      throw new Error('Retrieved statement is incomplete.');
+    }
 
     return {
       platform: 'codeforces',
