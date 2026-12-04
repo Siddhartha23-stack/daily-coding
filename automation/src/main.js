@@ -69,7 +69,7 @@ async function getSeenProblemIds(owner, repo) {
   const ids = new Set();
   for (const issue of issues) {
     const body = String(issue.body || '');
-    const markerMatch = body.match(/<!-- DAILY_CODING_PROBLEM_ID:([^\\s>]+) -->/);
+    const markerMatch = body.match(/<!-- DAILY_CODING_PROBLEM_ID:([^\s>]+) -->/);
     if (markerMatch) ids.add(String(markerMatch[1]));
 
     // Backward compatibility: older Daily Coding issues stored the full
