@@ -124,6 +124,49 @@ async function createOrReuseIssue(owner, repo, problem, sourceDate) {
   return { issue: response.data, payload };
 }
 
+function emailText(payload, issueUrl) {
+  const p = payload.problem;
+  const s = payload.solution;
+  return [
+    'DAILY CODING SOLUTION — REVIEW REQUIRED',
+    '',
+    p.title + ' | ' + p.difficulty + ' | LeetCode',
+    'Problem: ' + p.url,
+    'GitHub review issue: ' + issueUrl,
+    '',
+    'APPROACH',
+    s.approach,
+    '',
+    'COMPLEXITY',
+    'Time: ' + s.time_complexity,
+    'Space: ' + s.space_complexity,
+    '',
+    'EDGE CASES',
+    ...(s.edge_cases || []).map((item, index) => (index + 1) + '. ' + item),
+    '',
+    'TEST CASES',
+    ...(s.test_cases || []).map((item, index) => (index + 1) + '. ' + item),
+    '',
+    'COMPLETE SOLUTION (' + s.language + ')',
+    'The same code is attached as a source file for easy opening and copying.',
+    '',
+    s.code,
+    '',
+    'MANUAL VERIFICATION',
+    'Test and submit the solution yourself on LeetCode. Nothing is submitted automatically.',
+    'Only after LeetCode visibly shows Accepted, comment exactly ACCEPTED on the GitHub issue to archive it.'
+  ].join('\\n');
+}
+
+function solutionFileExtension(language) {
+  const value = String(language || '').toLowerCase();
+  if (value === 'javascript' || value === 'js') return 'js';
+  if (value === 'typescript' || value === 'ts') return 'ts';
+  if (value === 'cpp' || value === 'c++') return 'cpp';
+  if (value === 'java') return 'java';
+  if (value === 'c') return 'c';
+  return 'py';
+}
 function emailHtml(payload, issueUrl) {
   const p = payload.problem;
   const s = payload.solution;
@@ -137,7 +180,7 @@ function emailHtml(payload, issueUrl) {
     <h3>Edge cases</h3><ul>${list(s.edge_cases)}</ul>
     <h3>Test cases</h3><ul>${list(s.test_cases)}</ul>
     <h3>Complete solution (${htmlEscape(s.language)})</h3>
-    <pre style="white-space:pre-wrap;background:#f4f4f4;padding:16px;border-radius:8px"><code>${htmlEscape(s.code)}</code></pre>
+    <p>The solution is also attached as a source file so you can open it and copy the code easily.</p>\n    <pre style="white-space:pre;background:#f4f4f4;padding:16px;border-radius:8px;overflow-x:auto;font-family:Consolas,Monaco,monospace;font-size:13px;line-height:1.5;user-select:text"><code>${htmlEscape(s.code)}</code></pre>
     <p><b>Important:</b> This is an AI-generated suggestion. Test and submit it yourself on LeetCode. Nothing has been submitted or archived automatically.</p>
     <p><a href="${htmlEscape(issueUrl)}">Open GitHub review issue</a></p>
     <p>Only after LeetCode visibly shows <b>Accepted</b>, comment exactly <code>ACCEPTED</code> on that issue to archive the solution.</p>
@@ -160,7 +203,13 @@ async function sendSolutionEmail(payload, issue) {
     from: '"Daily Coding Automation" <' + user + '>',
     to: process.env.EMAIL_TO || user,
     subject: 'Daily Coding — ' + payload.problem.title + ' (review required)',
-    html: emailHtml(payload, issue.html_url)
+    text: emailText(payload, issue.html_url),
+    html: emailHtml(payload, issue.html_url),
+    attachments: [{
+      filename: 'solution.' + solutionFileExtension(payload.solution.language),
+      content: payload.solution.code,
+      contentType: 'text/plain; charset=utf-8'
+    }]
   });
   console.log('Solution email sent. Review issue: ' + issue.html_url);
 }
