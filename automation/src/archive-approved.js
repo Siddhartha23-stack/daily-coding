@@ -102,7 +102,8 @@ async function main() {
     fail('The issue payload is missing required problem or solution fields.');
   }
 
-  const folder = 'problems/leetcode/' +
+  const platform = String(problem.platform || 'leetcode').toLowerCase();
+  const folder = 'problems/' + platform + '/'+
     String(problem.id).replace(/[^a-zA-Z0-9_-]/g, '') + '-' + slugify(problem.title);
   const language = String(solution.language || 'python').toLowerCase();
   const extension = language === 'javascript' ? 'js' :
@@ -112,7 +113,7 @@ async function main() {
   const readme = [
     '# ' + problem.title,
     '',
-    '- Platform: LeetCode',
+    '- Platform: ' + platform,
     '- Difficulty: ' + (problem.difficulty || 'Unknown'),
     '- Problem: ' + problem.url,
     '- Accepted verdict: explicitly confirmed by the repository owner on GitHub',
@@ -132,9 +133,9 @@ async function main() {
   ].join('\n');
 
   await putFile(owner, repo, folder + '/README.md', readme,
-    'Archive accepted LeetCode solution: ' + problem.title);
+    'Archive accepted ' + platform + ' solution: ' + problem.title);
   await putFile(owner, repo, folder + '/solution.' + extension, solution.code,
-    'Archive accepted LeetCode solution code: ' + problem.title);
+    'Archive accepted ' + platform + ' solution code: ' + problem.title);
 
   await addArchivedLabel(owner, repo, issue.number);
   await addIssueComment(owner, repo, issue.number,
