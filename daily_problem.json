@@ -1,7 +1,7 @@
 {
   "platform": "leetcode",
-  "name": "Smallest String With Swaps",
-  "difficulty": "Medium",
-  "url": "https://leetcode.com/problems/smallest-string-with-swaps/",
-  "date": "2026-12-02"
+  "name": "First Matching Character From Both Ends",
+  "difficulty": "Easy",
+  "url": "https://leetcode.com/problems/first-matching-character-from-both-ends/",
+  "date": "2026-12-04"
 }

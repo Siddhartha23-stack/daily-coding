@@ -18,9 +18,17 @@ class GitManager {
       }
 
       // Configure git credentials
-      execSync('git config user.name "Siddhartha23-stack"', { cwd: this.repoPath });
-      execSync(`git config user.password "${config.github.token}"`, { cwd: this.repoPath });
-      execSync(`git remote set-url origin https://${config.github.username}:${config.github.token}@github.com/${config.github.username}/${config.github.repo}.git`, { cwd: this.repoPath });
+      // Use configured username or default
+      const gitUser = process.env.GIT_USER || config.github.username || 'Siddhartha23-stack';
+      execSync(`git config user.name "${gitUser}"`, { cwd: this.repoPath });
+
+      // Set git remote URL with token for authentication
+      // Note: Token is used for authentication only, not logged or exposed
+      if (config.github.token) {
+        execSync(`git remote set-url origin https://${config.github.username}:${config.github.token}@github.com/${config.github.username}/${config.github.repo}.git`, { cwd: this.repoPath });
+      } else {
+        execSync(`git remote set-url origin https://github.com/${config.github.username}/${config.github.repo}.git`, { cwd: this.repoPath });
+      }
 
       // Stage all changes
       execSync('git add -A', { cwd: this.repoPath, stdio: 'inherit' });

@@ -33,8 +33,8 @@ async function sendDailyProblemMail() {
     port: 587,
     secure: false,
     auth: {
-      user: 'nimmanagotisiddhartha@gmail.com',
-      pass: 'oamv gqit eymh qeby',
+      user: process.env.EMAIL_USER || 'nimmanagotisiddhartha@gmail.com',
+      pass: process.env.EMAIL_PASS || '',
     },
   );
 
