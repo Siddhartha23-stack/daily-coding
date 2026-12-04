@@ -4,8 +4,8 @@ This version requires no Railway, Render, VPS, Docker host, approval server, or 
 
 ## Workflow
 
-1. The scheduled GitHub Actions workflow runs daily at 08:30 Asia/Kolkata. You can also start it manually from Actions.
-2. It fetches the LeetCode Daily Challenge and asks Gemini to generate a solution.
+1. The scheduled GitHub Actions workflow runs daily at 08:30 Asia/Kolkata and fetches the LeetCode Daily Challenge. When you start the workflow manually, it selects a random free LeetCode problem that has not appeared in a previous Daily Coding issue.
+2. It asks Gemini to generate a solution for the selected problem. Manual runs scan previous Daily Coding issues to avoid previously sent problem IDs.
 3. It creates a GitHub issue containing the problem link, complete solution, approach, complexity, edge cases, and test cases.
 4. It emails the same material to you through Gmail SMTP, with a link to that issue.
 5. You test and submit the code yourself on LeetCode.
@@ -29,7 +29,7 @@ The workflow uses GitHub's built-in `GITHUB_TOKEN`. Its permissions are declared
 
 - Open **Settings → Actions → General** and ensure Actions are allowed for this repository.
 - Open **Actions** and enable workflows if GitHub prompts you.
-- The scheduled workflow is configured for 08:30 India time. GitHub scheduled events can be delayed during high load; use **Run workflow** for a manual run.
+- The scheduled workflow is configured for 08:30 India time. GitHub scheduled events can be delayed during high load. **Run workflow** starts a random unseen free LeetCode problem instead of repeating that day's Daily Challenge.
 
 ## Approval safety
 
