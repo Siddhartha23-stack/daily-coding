@@ -39,7 +39,7 @@ async function generateSolution(problem) {
   };
 
   let response;
-  for (let attempt = 0; attempt < 3; attempt++) {
+  for (let attempt = 0; attempt < 4; attempt++) {
     try {
       response = await axios.post(
         endpoint,
@@ -50,10 +50,12 @@ async function generateSolution(problem) {
     } catch (error) {
       const status = error.response?.status;
       const retryable = status === 503 || status === 500;
-      if (!retryable || attempt === 2) {
+      if (!retryable || attempt === 3) {
         throw error;
       }
-      const delayMs = (1000 * Math.pow(2, attempt)) + Math.floor(Math.random() * 500);
+      const retryAfter = Number(error.response?.headers?.['retry-after']);
+      const backoffMs = [5000, 15000, 30000][attempt];
+      const delayMs = (Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : backoffMs) + Math.floor(Math.random() * 1500);
       console.warn('Gemini temporarily unavailable (HTTP ' + status + '). Retry ' +
         (attempt + 1) + '/2 in ' + delayMs + 'ms.');
       await new Promise(resolve => setTimeout(resolve, delayMs));
