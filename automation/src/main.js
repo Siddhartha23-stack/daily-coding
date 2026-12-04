@@ -44,14 +44,44 @@ function decodeIssuePayload(body) {
   return payload;
 }
 
-async function findIssueForDate(owner, repo, date) {
-  const response = await axios.get(API_ROOT + '/repos/' + owner + '/' + repo + '/issues', {
-    headers: githubHeaders(),
-    params: { state: 'all', per_page: 100, sort: 'created', direction: 'desc' },
-    timeout: 30000
-  });
-  const marker = dateMarker(date);
-  return response.data.find(issue => !issue.pull_request && String(issue.body || '').includes(marker)) || null;
+function problemIdMarker(problemId) {
+  return '<!-- DAILY_CODING_PROBLEM_ID:' + String(problemId) + ' -->';
+}
+
+async function listDailyIssues(owner, repo) {
+  const issues = [];
+  for (let page = 1; page <= 10; page++) {
+    const response = await axios.get(API_ROOT + '/repos/' + owner + '/' + repo + '/issues', {
+      headers: githubHeaders(),
+      params: { state: 'all', per_page: 100, page, sort: 'created', direction: 'desc' },
+      timeout: 30000
+    });
+    issues.push(...response.data.filter(issue =>
+      !issue.pull_request && String(issue.body || '').includes('DAILY_CODING_')
+    ));
+    if (response.data.length < 100) break;
+  }
+  return issues;
+}
+
+async function getSeenProblemIds(owner, repo) {
+  const issues = await listDailyIssues(owner, repo);
+  const ids = new Set();
+  for (const issue of issues) {
+    const match = String(issue.body || '').match(/<!-- DAILY_CODING_PROBLEM_ID:([^\\s>]+) -->/);
+    if (match) ids.add(String(match[1]));
+  }
+  return ids;
+}
+
+async function findExistingIssue(owner, repo, problemId, date, mode) {
+  const issues = await listDailyIssues(owner, repo);
+  const byId = issues.find(issue => String(issue.body || '').includes(problemIdMarker(problemId)));
+  if (byId) return byId;
+  if (mode === 'daily') {
+    return issues.find(issue => String(issue.body || '').includes(dateMarker(date))) || null;
+  }
+  return null;
 }
 
 function buildIssueBody(payload) {
@@ -91,13 +121,14 @@ function buildIssueBody(payload) {
     '**No code is submitted to LeetCode automatically.** AI-generated solutions may be incorrect and must be tested.',
     '',
     dateMarker(sourceDate),
+    problemIdMarker(p.id),
     '<!-- DAILY_CODING_PAYLOAD:' + Buffer.from(JSON.stringify(payload), 'utf8').toString('base64') + ' -->'
   ];
   return visible.join('\n');
 }
 
-async function createOrReuseIssue(owner, repo, problem, sourceDate) {
-  const existing = await findIssueForDate(owner, repo, sourceDate);
+async function createOrReuseIssue(owner, repo, problem, sourceDate, mode) {
+  const existing = await findExistingIssue(owner, repo, problem.id, sourceDate, mode);
   if (existing) {
     console.log('Reusing existing Daily Coding issue #' + existing.number + ' for ' + sourceDate);
     return { issue: existing, payload: decodeIssuePayload(existing.body) };
@@ -215,15 +246,26 @@ async function sendSolutionEmail(payload, issue) {
 }
 
 async function runDailyAutomation() {
-  console.log('Fetching LeetCode Daily Challenge...');
-  const problem = await new LeetCodeFetcher().getDailyProblem();
-  if (!problem) throw new Error('Could not fetch the LeetCode Daily Challenge.');
-
-  const sourceDate = problem.date || new Date().toISOString().slice(0, 10);
+  const fetcher = new LeetCodeFetcher();
+  const mode = process.env.RUN_MODE === 'random' ? 'random' : 'daily';
   const { owner, repo } = repositoryParts();
-  console.log('Preparing solution for: ' + problem.title + ' (' + sourceDate + ')');
+  let problem;
 
-  const { issue, payload } = await createOrReuseIssue(owner, repo, problem, sourceDate);
+  if (mode === 'random') {
+    console.log('Manual run detected: selecting a random unseen free LeetCode problem...');
+    const seenIds = await getSeenProblemIds(owner, repo);
+    console.log('Previously sent problem IDs found: ' + seenIds.size);
+    problem = await fetcher.getRandomUnseenProblem(seenIds);
+  } else {
+    console.log('Scheduled run detected: fetching the LeetCode Daily Challenge...');
+    problem = await fetcher.getDailyProblem();
+  }
+
+  if (!problem) throw new Error('Could not fetch a LeetCode problem.');
+  const sourceDate = problem.date || new Date().toISOString().slice(0, 10);
+  console.log('Preparing ' + mode + ' solution for: ' + problem.title + ' (' + sourceDate + ')');
+
+  const { issue, payload } = await createOrReuseIssue(owner, repo, problem, sourceDate, mode);
   const labels = (issue.labels || []).map(label => typeof label === 'string' ? label : label.name);
   if (labels.includes('archived')) {
     console.log('This challenge is already archived. No duplicate email sent.');
