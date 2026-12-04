@@ -42,6 +42,7 @@ class LeetCodeFetcher {
 
       return {
         platform: 'leetcode',
+        date: data.date,
         id: q.questionId,
         title: q.title,
         slug: q.titleSlug,
