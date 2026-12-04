@@ -11,6 +11,7 @@
   "dependencies": {
     "axios": "^1.7.9",
     "dotenv": "^16.4.7",
-    "nodemailer": "^6.9.16"
+    "nodemailer": "^6.9.16",
+    "cheerio": "^1.0.0"
   }
 }
