@@ -68,8 +68,23 @@ async function getSeenProblemIds(owner, repo) {
   const issues = await listDailyIssues(owner, repo);
   const ids = new Set();
   for (const issue of issues) {
-    const match = String(issue.body || '').match(/<!-- DAILY_CODING_PROBLEM_ID:([^\\s>]+) -->/);
-    if (match) ids.add(String(match[1]));
+    const body = String(issue.body || '');
+    const markerMatch = body.match(/<!-- DAILY_CODING_PROBLEM_ID:([^\\s>]+) -->/);
+    if (markerMatch) ids.add(String(markerMatch[1]));
+
+    // Backward compatibility: older Daily Coding issues stored the full
+    // problem ID only inside the base64 payload, before the visible ID marker existed.
+    const payloadMatch = body.match(/<!-- DAILY_CODING_PAYLOAD:([A-Za-z0-9+/=]+) -->/);
+    if (payloadMatch) {
+      try {
+        const payload = JSON.parse(Buffer.from(payloadMatch[1], 'base64').toString('utf8'));
+        if (payload.problem && payload.problem.id != null) {
+          ids.add(String(payload.problem.id));
+        }
+      } catch (error) {
+        console.warn('Could not read stored problem ID from issue #' + issue.number);
+      }
+    }
   }
   return ids;
 }
