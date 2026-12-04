@@ -217,7 +217,7 @@ function emailText(payload, issueUrl) {
     'MANUAL VERIFICATION',
     'Test and submit the solution yourself on ' + (p.platform || 'the platform') + '. Nothing is submitted automatically.',
     'Only after LeetCode visibly shows Accepted, comment exactly ACCEPTED on the GitHub issue to archive it.'
-  ].join('\\n');
+  ].join('\n');
 }
 
 function solutionFileExtension(language) {
