@@ -5,6 +5,15 @@ on:
     # 08:30 Asia/Kolkata (03:00 UTC)
     - cron: "0 3 * * *"
   workflow_dispatch:
+    inputs:
+      platform:
+        description: 'Problem platform for manual runs'
+        required: true
+        type: choice
+        default: leetcode
+        options:
+          - leetcode
+          - codeforces
 
 permissions:
   contents: read
@@ -43,3 +52,4 @@ jobs:
           GITHUB_REPOSITORY: ${{ github.repository }}
           PREFERRED_LANGUAGE: python
           RUN_MODE: ${{ github.event_name == 'workflow_dispatch' && 'random' || 'daily' }}
+          INPUT_PLATFORM: ${{ github.event.inputs.platform || 'leetcode' }}
