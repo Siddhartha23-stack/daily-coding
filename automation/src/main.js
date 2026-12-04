@@ -91,9 +91,9 @@ async function getSeenProblemIds(owner, repo) {
   return ids;
 }
 
-async function findExistingIssue(owner, repo, problemId, date, mode) {
+async function findExistingIssue(owner, repo, problem, date, mode) {
   const issues = await listDailyIssues(owner, repo);
-  const byId = issues.find(issue => String(issue.body || '').includes(problemIdMarker({ platform: mode === 'daily' ? 'leetcode' : process.env.INPUT_PLATFORM || 'leetcode', id: problemId })));
+  const byId = issues.find(issue => String(issue.body || '').includes(problemIdMarker(problem)));
   if (byId) return byId;
   if (mode === 'daily') {
     return issues.find(issue => String(issue.body || '').includes(dateMarker(date))) || null;
@@ -138,11 +138,11 @@ function buildIssueBody(payload) {
     '',
     '## Manual verification required',
     '1. Open the problem on ' + (p.platform || 'the coding platform') + ' and test this solution yourself.',
-    '2. Submit it yourself on LeetCode.',
+    '2. Submit it yourself on the relevant platform.',
     '3. Only if the platform visibly shows **Accepted** for this solution, comment exactly `ACCEPTED` on this issue.',
     '4. A GitHub Actions workflow will then archive the solution in this repository.',
     '',
-    '**No code is submitted to LeetCode automatically.** AI-generated solutions may be incorrect and must be tested.',
+    '**No code is submitted to any coding platform automatically.** AI-generated solutions may be incorrect and must be tested.',
     '',
     dateMarker(sourceDate),
     problemIdMarker(p),
@@ -152,7 +152,7 @@ function buildIssueBody(payload) {
 }
 
 async function createOrReuseIssue(owner, repo, problem, sourceDate, mode) {
-  const existing = await findExistingIssue(owner, repo, problem.id, sourceDate, mode);
+  const existing = await findExistingIssue(owner, repo, problem, sourceDate, mode);
   if (existing) {
     console.log('Reusing existing Daily Coding issue #' + existing.number + ' for ' + sourceDate);
     return { issue: existing, payload: decodeIssuePayload(existing.body) };
@@ -245,7 +245,7 @@ function emailHtml(payload, issueUrl) {
     <p>The solution is also attached as a source file so you can open it and copy the code easily.</p>\n    <pre style="white-space:pre;background:#f4f4f4;padding:16px;border-radius:8px;overflow-x:auto;font-family:Consolas,Monaco,monospace;font-size:13px;line-height:1.5;user-select:text"><code>${htmlEscape(s.code)}</code></pre>
     <p><b>Important:</b> This is an AI-generated suggestion. Test and submit it yourself on ${htmlEscape(p.platform || 'the platform')}. Nothing has been submitted or archived automatically.</p>
     <p><a href="${htmlEscape(issueUrl)}">Open GitHub review issue</a></p>
-    <p>Only after LeetCode visibly shows <b>Accepted</b>, comment exactly <code>ACCEPTED</code> on that issue to archive the solution.</p>
+    <p>Only after the platform visibly shows <b>Accepted</b>, comment exactly <code>ACCEPTED</code> on that issue to archive the solution.</p>
   </div>`;
 }
 
@@ -279,6 +279,7 @@ async function sendSolutionEmail(payload, issue) {
 async function runDailyAutomation() {
   const mode = process.env.RUN_MODE === 'random' ? 'random' : 'daily';
   const platform = mode === 'daily' ? 'leetcode' : String(process.env.INPUT_PLATFORM || 'leetcode').toLowerCase();
+  if (!['leetcode', 'codeforces'].includes(platform)) throw new Error('Unsupported platform: ' + platform + '. Choose leetcode or codeforces.');
   const fetcher = platform === 'codeforces' ? new CodeforcesFetcher() : new LeetCodeFetcher();
   const { owner, repo } = repositoryParts();
   let problem;
