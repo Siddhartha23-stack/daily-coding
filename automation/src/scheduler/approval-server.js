@@ -201,8 +201,10 @@ async function handle(req, res) {
       saveRecord(record);
       return send(res, 200, '<h2>Archived to GitHub.</h2><p>Your explicit Accepted confirmation was recorded.</p>');
     } catch (error) {
-      record.status = 'archive_failed';
-      record.error = String(error.message).slice(0, 500);
+      // Keep the same one-time link retryable. If README was written but the
+      // solution write failed, the next attempt updates README and completes.
+      record.status = 'pending';
+      record.lastArchiveError = String(error.message).slice(0, 500);
       saveRecord(record);
       console.error('GitHub archive failed:', error.message);
       return send(res, 500, '<h2>Archival failed.</h2><p>No platform submission was made. Contact the repository maintainer or retry after checking the service logs.</p>');
