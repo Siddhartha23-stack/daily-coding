@@ -1,6 +1,8 @@
 const axios = require('axios');
 const nodemailer = require('nodemailer');
 const LeetCodeFetcher = require('./fetchers/leetcode');
+const CodeforcesFetcher = require('./fetchers/codeforces');
+const { validateSolution } = require('./testing/validator');
 const { generateSolution } = require('./ai/solver');
 
 const API_ROOT = 'https://api.github.com';
@@ -44,8 +46,8 @@ function decodeIssuePayload(body) {
   return payload;
 }
 
-function problemIdMarker(problemId) {
-  return '<!-- DAILY_CODING_PROBLEM_ID:' + String(problemId) + ' -->';
+function problemIdMarker(problem) {
+  return '<!-- DAILY_CODING_PROBLEM_ID:' + String(problem.platform || 'leetcode') + ':' + String(problem.id) + ' -->';
 }
 
 async function listDailyIssues(owner, repo) {
@@ -70,7 +72,7 @@ async function getSeenProblemIds(owner, repo) {
   for (const issue of issues) {
     const body = String(issue.body || '');
     const markerMatch = body.match(/<!-- DAILY_CODING_PROBLEM_ID:([^\s>]+) -->/);
-    if (markerMatch) ids.add(String(markerMatch[1]));
+    if (markerMatch) ids.add(String(markerMatch[1]).includes(':') ? String(markerMatch[1]) : 'leetcode:' + String(markerMatch[1]));
 
     // Backward compatibility: older Daily Coding issues stored the full
     // problem ID only inside the base64 payload, before the visible ID marker existed.
@@ -79,7 +81,7 @@ async function getSeenProblemIds(owner, repo) {
       try {
         const payload = JSON.parse(Buffer.from(payloadMatch[1], 'base64').toString('utf8'));
         if (payload.problem && payload.problem.id != null) {
-          ids.add(String(payload.problem.id));
+          ids.add(String(payload.problem.platform || 'leetcode') + ':' + String(payload.problem.id));
         }
       } catch (error) {
         console.warn('Could not read stored problem ID from issue #' + issue.number);
@@ -91,7 +93,7 @@ async function getSeenProblemIds(owner, repo) {
 
 async function findExistingIssue(owner, repo, problemId, date, mode) {
   const issues = await listDailyIssues(owner, repo);
-  const byId = issues.find(issue => String(issue.body || '').includes(problemIdMarker(problemId)));
+  const byId = issues.find(issue => String(issue.body || '').includes(problemIdMarker({ platform: mode === 'daily' ? 'leetcode' : process.env.INPUT_PLATFORM || 'leetcode', id: problemId })));
   if (byId) return byId;
   if (mode === 'daily') {
     return issues.find(issue => String(issue.body || '').includes(dateMarker(date))) || null;
@@ -103,9 +105,10 @@ function buildIssueBody(payload) {
   const { problem: p, solution: s, sourceDate } = payload;
   const codeFence = '~~~~' + (s.language || 'text');
   const visible = [
-    '## Daily LeetCode challenge',
+    '## Daily Coding challenge',
     '',
     '- **Date:** ' + sourceDate,
+    '- **Platform:** ' + (p.platform || 'leetcode'),
     '- **Difficulty:** ' + p.difficulty,
     '- **Problem:** ' + p.url,
     '',
@@ -127,16 +130,22 @@ function buildIssueBody(payload) {
     s.code,
     '~~~~',
     '',
+    '## Automated validation',
+    '- **Status:** ' + (payload.testResult && payload.testResult.status || 'NOT RUN'),
+    '- **Details:** ' + (payload.testResult && payload.testResult.reason || 'Validation unavailable'),
+    '',
+    'Automated sample checks are not equivalent to an official platform Accepted verdict.',
+    '',
     '## Manual verification required',
-    '1. Open the problem on LeetCode and test this solution yourself.',
+    '1. Open the problem on ' + (p.platform || 'the coding platform') + ' and test this solution yourself.',
     '2. Submit it yourself on LeetCode.',
-    '3. Only if LeetCode visibly shows **Accepted** for this solution, comment exactly `ACCEPTED` on this issue.',
+    '3. Only if the platform visibly shows **Accepted** for this solution, comment exactly `ACCEPTED` on this issue.',
     '4. A GitHub Actions workflow will then archive the solution in this repository.',
     '',
     '**No code is submitted to LeetCode automatically.** AI-generated solutions may be incorrect and must be tested.',
     '',
     dateMarker(sourceDate),
-    problemIdMarker(p.id),
+    problemIdMarker(p),
     '<!-- DAILY_CODING_PAYLOAD:' + Buffer.from(JSON.stringify(payload), 'utf8').toString('base64') + ' -->'
   ];
   return visible.join('\n');
@@ -150,6 +159,8 @@ async function createOrReuseIssue(owner, repo, problem, sourceDate, mode) {
   }
 
   const solution = await generateSolution(problem);
+  const testResult = validateSolution(problem, solution);
+  console.log('Automated validation: ' + testResult.status + ' — ' + testResult.reason);
   const compactProblem = {
     platform: problem.platform,
     id: problem.id,
@@ -159,8 +170,8 @@ async function createOrReuseIssue(owner, repo, problem, sourceDate, mode) {
     url: problem.url,
     tags: problem.tags || []
   };
-  const payload = { problem: compactProblem, solution, sourceDate };
-  const title = '[Daily Coding] ' + problem.id + ' — ' + problem.title;
+  const payload = { problem: compactProblem, solution, sourceDate, testResult };
+  const title = '[Daily Coding][' + (problem.platform || 'leetcode') + '] ' + problem.id + ' — ' + problem.title;
   const response = await axios.post(
     API_ROOT + '/repos/' + owner + '/' + repo + '/issues',
     { title, body: buildIssueBody(payload) },
@@ -176,7 +187,7 @@ function emailText(payload, issueUrl) {
   return [
     'DAILY CODING SOLUTION — REVIEW REQUIRED',
     '',
-    p.title + ' | ' + p.difficulty + ' | LeetCode',
+    p.title + ' | ' + p.difficulty + ' | ' + (p.platform || 'leetcode'),
     'Problem: ' + p.url,
     'GitHub review issue: ' + issueUrl,
     '',
@@ -198,8 +209,13 @@ function emailText(payload, issueUrl) {
     '',
     s.code,
     '',
+    'AUTOMATED VALIDATION',
+    'Status: ' + (payload.testResult && payload.testResult.status || 'NOT RUN'),
+    'Details: ' + (payload.testResult && payload.testResult.reason || 'Validation unavailable'),
+    'This check does not establish an official Accepted verdict.',
+    '',
     'MANUAL VERIFICATION',
-    'Test and submit the solution yourself on LeetCode. Nothing is submitted automatically.',
+    'Test and submit the solution yourself on ' + (p.platform || 'the platform') + '. Nothing is submitted automatically.',
     'Only after LeetCode visibly shows Accepted, comment exactly ACCEPTED on the GitHub issue to archive it.'
   ].join('\\n');
 }
@@ -219,15 +235,15 @@ function emailHtml(payload, issueUrl) {
   const list = values => (values || []).map(value => '<li>' + htmlEscape(value) + '</li>').join('');
   return `<div style="font-family:Arial,sans-serif;max-width:760px;margin:auto;color:#202124">
     <h2>Daily Coding Solution — Review Required</h2>
-    <p><b>${htmlEscape(p.title)}</b> · ${htmlEscape(p.difficulty)} · LeetCode</p>
-    <p><a href="${htmlEscape(p.url)}">Open problem on LeetCode</a></p>
+    <p><b>${htmlEscape(p.title)}</b> · ${htmlEscape(p.difficulty)} · ${htmlEscape(p.platform || 'leetcode')}</p>
+    <p><a href="${htmlEscape(p.url)}">Open problem on ${htmlEscape(p.platform || 'the platform')}</a></p>
     <h3>Approach</h3><p>${htmlEscape(s.approach).replace(/\n/g, '<br>')}</p>
     <h3>Complexity</h3><p>Time: ${htmlEscape(s.time_complexity)}<br>Space: ${htmlEscape(s.space_complexity)}</p>
-    <h3>Edge cases</h3><ul>${list(s.edge_cases)}</ul>
+    <h3>Automated validation</h3><p><b>${htmlEscape(payload.testResult && payload.testResult.status || 'NOT RUN')}</b> — ${htmlEscape(payload.testResult && payload.testResult.reason || 'Validation unavailable')}</p><p>This does not establish an official Accepted verdict.</p><h3>Edge cases</h3><ul>${list(s.edge_cases)}</ul>
     <h3>Test cases</h3><ul>${list(s.test_cases)}</ul>
     <h3>Complete solution (${htmlEscape(s.language)})</h3>
     <p>The solution is also attached as a source file so you can open it and copy the code easily.</p>\n    <pre style="white-space:pre;background:#f4f4f4;padding:16px;border-radius:8px;overflow-x:auto;font-family:Consolas,Monaco,monospace;font-size:13px;line-height:1.5;user-select:text"><code>${htmlEscape(s.code)}</code></pre>
-    <p><b>Important:</b> This is an AI-generated suggestion. Test and submit it yourself on LeetCode. Nothing has been submitted or archived automatically.</p>
+    <p><b>Important:</b> This is an AI-generated suggestion. Test and submit it yourself on ${htmlEscape(p.platform || 'the platform')}. Nothing has been submitted or archived automatically.</p>
     <p><a href="${htmlEscape(issueUrl)}">Open GitHub review issue</a></p>
     <p>Only after LeetCode visibly shows <b>Accepted</b>, comment exactly <code>ACCEPTED</code> on that issue to archive the solution.</p>
   </div>`;
@@ -261,15 +277,17 @@ async function sendSolutionEmail(payload, issue) {
 }
 
 async function runDailyAutomation() {
-  const fetcher = new LeetCodeFetcher();
   const mode = process.env.RUN_MODE === 'random' ? 'random' : 'daily';
+  const platform = mode === 'daily' ? 'leetcode' : String(process.env.INPUT_PLATFORM || 'leetcode').toLowerCase();
+  const fetcher = platform === 'codeforces' ? new CodeforcesFetcher() : new LeetCodeFetcher();
   const { owner, repo } = repositoryParts();
   let problem;
 
   if (mode === 'random') {
-    console.log('Manual run detected: selecting a random unseen free LeetCode problem...');
-    const seenIds = await getSeenProblemIds(owner, repo);
-    console.log('Previously sent problem IDs found: ' + seenIds.size);
+    console.log('Manual run detected: selecting a random unseen ' + platform + ' problem...');
+    const allSeen = await getSeenProblemIds(owner, repo);
+    const seenIds = new Set(Array.from(allSeen).filter(id => id.startsWith(platform + ':')).map(id => id.slice(platform.length + 1)));
+    console.log('Previously sent ' + platform + ' problem IDs found: ' + seenIds.size);
     problem = await fetcher.getRandomUnseenProblem(seenIds);
   } else {
     console.log('Scheduled run detected: fetching the LeetCode Daily Challenge...');
