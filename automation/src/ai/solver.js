@@ -32,14 +32,33 @@ async function generateSolution(problem) {
     stripHtml(problem.description).slice(0, 24000)
   ].join('\n');
 
-  const response = await axios.post(
-    'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent',
-    {
-      contents: [{ parts: [{ text: prompt }] }],
-      generationConfig: { responseMimeType: 'application/json', thinkingConfig: { thinkingLevel: 'MEDIUM' } }
-    },
-    { params: { key: apiKey }, timeout: 120000 }
-  );
+  const endpoint = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent';
+  const requestBody = {
+    contents: [{ parts: [{ text: prompt }] }],
+    generationConfig: { responseMimeType: 'application/json', thinkingConfig: { thinkingLevel: 'LOW' } }
+  };
+
+  let response;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      response = await axios.post(
+        endpoint,
+        requestBody,
+        { params: { key: apiKey }, timeout: 120000 }
+      );
+      break;
+    } catch (error) {
+      const status = error.response?.status;
+      const retryable = status === 503 || status === 500;
+      if (!retryable || attempt === 2) {
+        throw error;
+      }
+      const delayMs = (1000 * Math.pow(2, attempt)) + Math.floor(Math.random() * 500);
+      console.warn('Gemini temporarily unavailable (HTTP ' + status + '). Retry ' +
+        (attempt + 1) + '/2 in ' + delayMs + 'ms.');
+      await new Promise(resolve => setTimeout(resolve, delayMs));
+    }
+  }
 
   const raw = response.data?.candidates?.[0]?.content?.parts?.map(part => part.text || '').join('');
   if (!raw) throw new Error('Gemini returned an empty response.');
