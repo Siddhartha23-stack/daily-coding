@@ -29,6 +29,6 @@ jobs:
       - name: Archive only after owner confirmation
         run: node automation/src/archive-approved.js
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           GITHUB_EVENT_PATH: ${{ github.event_path }}
