@@ -14,7 +14,7 @@ function executePython(code, input) {
   try {
     const result = spawnSync('docker', [
       'run', '--rm', '--network', 'none', '--memory=128m', '--cpus=1',
-      '--pids-limit=32', '--read-only', '--tmpfs', '/tmp:rw,noexec,nosuid,size=16m',
+      '--pids-limit=32', '--cap-drop=ALL', '--security-opt=no-new-privileges', '--read-only', '--tmpfs', '/tmp:rw,noexec,nosuid,size=16m',
       '-i', '-v', dir + ':/work:ro', '-w', '/work',
       'python:3.12-alpine', 'python', '-I', '-S', '/work/main.py'
     ], {
