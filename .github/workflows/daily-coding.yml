@@ -42,3 +42,4 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           PREFERRED_LANGUAGE: python
+          RUN_MODE: ${{ github.event_name == 'workflow_dispatch' && 'random' || 'daily' }}
