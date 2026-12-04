@@ -139,7 +139,7 @@ async function main() {
 
   await addArchivedLabel(owner, repo, issue.number);
   await addIssueComment(owner, repo, issue.number,
-    'Archived to `' + folder + '/`. Your explicit ACCEPTED confirmation was recorded. No code was submitted to LeetCode by this workflow.');
+    'Archived to `' + folder + '/`. Your explicit ACCEPTED confirmation was recorded. No code was submitted to any coding platform by this workflow.');
 
   console.log('Successfully archived issue #' + issue.number + ' to ' + folder);
 }
