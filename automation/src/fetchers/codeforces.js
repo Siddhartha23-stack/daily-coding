@@ -16,7 +16,7 @@ class CodeforcesFetcher {
     }
 
     const problems = (response.data.result.problems || []).filter(p =>
-      p.type === 'PROGRAMMING' && p.contestId && p.index &&
+      p.contestId && p.index &&
       !seenIds.has(String(p.contestId) + p.index)
     );
     if (!problems.length) throw new Error('No unseen Codeforces problems found.');
