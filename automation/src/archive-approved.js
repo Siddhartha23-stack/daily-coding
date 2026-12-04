@@ -50,8 +50,15 @@ async function addIssueComment(owner, repo, issueNumber, body) {
 }
 
 async function addArchivedLabel(owner, repo, issueNumber) {
-  const url = API_ROOT + '/repos/' + owner + '/' + repo + '/issues/' + issueNumber + '/labels';
-  await axios.post(url, { labels: ['archived'] }, { headers: headers(), timeout: 20000 });
+  const labelsUrl = API_ROOT + '/repos/' + owner + '/' + repo + '/labels';
+  try {
+    await axios.get(labelsUrl + '/archived', { headers: headers(), timeout: 15000 });
+  } catch (error) {
+    if (!error.response || error.response.status !== 404) throw error;
+    await axios.post(labelsUrl, { name: 'archived', color: '0e8a16', description: 'Solution archived after explicit Accepted confirmation' }, { headers: headers(), timeout: 15000 });
+  }
+  const issueLabelsUrl = API_ROOT + '/repos/' + owner + '/' + repo + '/issues/' + issueNumber + '/labels';
+  await axios.post(issueLabelsUrl, { labels: ['archived'] }, { headers: headers(), timeout: 20000 });
 }
 
 async function main() {
@@ -61,9 +68,13 @@ async function main() {
   if (!eventPath || !owner || !repo) fail('Missing GitHub event context.');
 
   const event = JSON.parse(fs.readFileSync(eventPath, 'utf8'));
-  const issue = event.issue;
+  let issue = event.issue;
   const comment = event.comment;
   if (!issue || !comment || issue.pull_request) fail('This event is not a normal issue comment.');
+  const issueResponse = await axios.get(API_ROOT + '/repos/' + owner + '/' + repo + '/issues/' + issue.number, {
+    headers: headers(), timeout: 20000
+  });
+  issue = issueResponse.data;
   if (String(comment.body || '').trim() !== 'ACCEPTED') {
     console.log('Comment is not the exact ACCEPTED confirmation. No archival performed.');
     return;
