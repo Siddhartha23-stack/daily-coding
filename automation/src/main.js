@@ -1,95 +1,29 @@
-const fs = require('fs');
-const CodeforcesFetcher = require('./fetchers/codeforces');
+const axios = require('axios');
 const LeetCodeFetcher = require('./fetchers/leetcode');
-const GitManager = require('./git/manager');
-const { generateSolutionPath, createSolutionFile, createReadme } = require('./solver/template');
-const path = require('path');
+const { generateSolution } = require('./ai/solver');
 
 async function runDailyAutomation() {
-  console.log('=== Starting Daily Coding Automation ===');
-  console.log(`Date: ${new Date().toISOString()}\n`);
+  console.log('Fetching LeetCode Daily Challenge...');
+  const problem = await new LeetCodeFetcher().getDailyProblem();
+  if (!problem) throw new Error('Could not fetch the LeetCode Daily Challenge.');
 
-  const fetcherMap = {
-    codeforces: new CodeforcesFetcher(),
-    leetcode: new LeetCodeFetcher(),
-    codechef: null,
-  };
-
-  const problems = [];
-
-  // Fetch from each platform
-  for (const platform of ['leetcode', 'codeforces', 'codechef']) {
-    const fetcher = fetcherMap[platform];
-    if (!fetcher) {
-      console.log(`[${platform}] Fetcher not implemented yet.`);
-      continue;
-    }
-
-    try {
-      console.log(`\n[${platform}] Fetching problem...`);
-      const problem = await fetcher.getDailyProblem ? await fetcher.getDailyProblem() : null;
-      if (problem) {
-        problems.push(problem);
-        console.log(`[${platform}] Found: ${problem.title || problem.name}`);
-      } else {
-        console.log(`[${platform}] No problem found today.`);
-      }
-    } catch (error) {
-      console.error(`[${platform}] Error:`, error.message);
-    }
+  console.log('Generating solution for: ' + problem.title);
+  const solution = await generateSolution(problem);
+  const approvalUrl = process.env.APPROVAL_SERVICE_URL;
+  const apiSecret = process.env.APPROVAL_API_SECRET;
+  if (!approvalUrl || !apiSecret) {
+    throw new Error('Missing APPROVAL_SERVICE_URL or APPROVAL_API_SECRET GitHub Actions secret.');
   }
 
-  if (problems.length === 0) {
-    console.log('\nNo problems found today. Exiting.');
-    return;
-  }
-
-  // Create solution files
-  console.log('\n=== Creating Solution Files ===');
-  const createdFiles = [];
-
-  for (const problem of problems) {
-    const name = problem.title || problem.name;
-    const problemDir = generateSolutionPath(problem.platform, problem.id, name);
-    const fullDir = path.resolve(problemDir);
-
-    const solFile = createSolutionFile(fullDir, problem.platform, problem);
-    createReadme(fullDir, problem.platform, problem);
-
-    const relSolFile = path.relative(process.cwd(), solFile).replace(/\\/g, '/');
-    createdFiles.push({
-      platform: problem.platform,
-      name,
-      dir: problemDir,
-      solFile: relSolFile,
-      problem,
-    });
-
-    console.log(`[${problem.platform}] Created: ${relSolFile}`);
-  }
-
-  // Commit and push
-  console.log('\n=== Committing and pushing to GitHub ===');
-  const gitManager = new GitManager();
-  for (const cf of createdFiles) {
-    gitManager.commitAndPush(cf.platform, cf.name, [cf.solFile]);
-  }
-
-  // Write status file for email script
-  const statusFile = path.join(__dirname, '..', 'daily_problem.json');
-  const statusData = {
-    platform: problems[0].platform,
-    name: problems[0].title || problems[0].name,
-    difficulty: problems[0].difficulty || problems[0].rating || 'Unknown',
-    url: problems[0].url,
-    date: new Date().toISOString().split('T')[0],
-  };
-  fs.writeFileSync(statusFile, JSON.stringify(statusData, null, 2));
-
-  console.log('\n=== Daily Automation Complete ===');
+  const response = await axios.post(
+    approvalUrl.replace(/\/$/, '') + '/api/requests',
+    { problem, solution, sourceDate: new Date().toISOString().slice(0, 10) },
+    { headers: { 'x-automation-secret': apiSecret }, timeout: 30000 }
+  );
+  console.log('Solution sent for review. It has NOT been archived. Request: ' + response.data.requestId);
 }
 
-runDailyAutomation().catch(err => {
-  console.error('Fatal error:', err);
+runDailyAutomation().catch(error => {
+  console.error('Daily automation failed:', error.response && error.response.data || error.message);
   process.exit(1);
 });
