@@ -36,6 +36,33 @@ function dateMarker(date) {
   return '<!-- DAILY_CODING_DATE:' + date + ' -->';
 }
 
+async function ensureIssueLabel(owner, repo, issueNumber, labelName) {
+  const labelsUrl = API_ROOT + '/repos/' + owner + '/' + repo + '/labels';
+  try {
+    await axios.get(labelsUrl + '/' + encodeURIComponent(labelName), {
+      headers: githubHeaders(), timeout: 15000
+    });
+  } catch (error) {
+    if (!error.response || error.response.status !== 404) throw error;
+    try {
+      await axios.post(labelsUrl, {
+        name: labelName,
+        color: labelName === 'email-sent' ? '1d76db' : '0e8a16',
+        description: labelName === 'email-sent'
+          ? 'Solution email successfully sent'
+          : 'Solution archived after explicit Accepted confirmation'
+      }, { headers: githubHeaders(), timeout: 15000 });
+    } catch (createError) {
+      if (!createError.response || createError.response.status !== 422) throw createError;
+    }
+  }
+  await axios.post(
+    API_ROOT + '/repos/' + owner + '/' + repo + '/issues/' + issueNumber + '/labels',
+    { labels: [labelName] },
+    { headers: githubHeaders(), timeout: 20000 }
+  );
+}
+
 function decodeIssuePayload(body) {
   const match = String(body || '').match(/<!-- DAILY_CODING_PAYLOAD:([A-Za-z0-9+/=]+) -->/);
   if (!match) throw new Error('Existing Daily Coding issue is missing its solution payload.');
@@ -305,7 +332,13 @@ async function runDailyAutomation() {
     console.log('This challenge is already archived. No duplicate email sent.');
     return;
   }
+  if (labels.includes('email-sent')) {
+    console.log('Email already sent for this challenge. Duplicate trigger safely skipped.');
+    return;
+  }
   await sendSolutionEmail(payload, issue);
+  await ensureIssueLabel(owner, repo, issue.number, 'email-sent');
+  console.log('Marked issue #' + issue.number + ' as email-sent.');
 }
 
 runDailyAutomation().catch(error => {
