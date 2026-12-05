@@ -1,6 +1,6 @@
 # Google Apps Script external scheduler setup
 
-This is an independent trigger for the dedicated daily LeetCode GitHub Actions workflow (`daily-coding-external.yml`). It does not submit solutions to LeetCode/Codeforces and does not bypass the explicit ACCEPTED archival gate.
+This is an independent trigger for the dedicated GitHub Actions workflow (`daily-coding-external.yml`), which selects a fresh unseen free LeetCode problem on each trigger. It does not submit solutions to LeetCode/Codeforces and does not bypass the explicit ACCEPTED archival gate.
 
 ## 1. Create a GitHub token
 Create a fine-grained personal access token for the `Siddhartha23-stack/daily-coding` repository with **Actions: Read and write** permission. Keep the token private.
