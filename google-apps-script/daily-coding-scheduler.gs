@@ -6,7 +6,7 @@
 const CONFIG = {
   owner: 'Siddhartha23-stack',
   repo: 'daily-coding',
-  workflowFile: 'daily-coding.yml',
+  workflowFile: 'daily-coding-external.yml',
   branch: 'main',
   timeZone: 'Asia/Kolkata',
   hour: 8,
@@ -46,10 +46,7 @@ function triggerDailyCoding() {
           Accept: 'application/vnd.github+json',
           'X-GitHub-Api-Version': '2022-11-28'
         },
-        payload: JSON.stringify({
-          ref: CONFIG.branch,
-          inputs: { run_type: 'daily', platform: 'leetcode' }
-        }),
+        payload: JSON.stringify({ ref: CONFIG.branch }),
         muteHttpExceptions: true
       });
 
