@@ -13,10 +13,12 @@ Create a fine-grained personal access token for the `Siddhartha23-stack/daily-co
    - Value: your GitHub token
 4. Save the project.
 
-## 3. Install the daily trigger
+## 3. Install the self-recovery trigger
 1. Select `installDailyCodingTrigger` in the function selector.
 2. Click Run and approve the requested Google permissions.
-3. Apps Script installs a daily trigger in the Asia/Kolkata time zone, around 08:30 AM. Google time-driven triggers can run within a time window; they are not guaranteed to fire at the exact minute.
+3. This installs a 15-minute watchdog trigger. It checks GitHub after 08:30 Asia/Kolkata and dispatches the workflow if today's run is missing or failed.
+4. It waits if a run is queued/in progress, stops after any successful run that day, and limits accepted dispatches to 3 per day.
+5. Run `triggerDailyCoding` manually once to test the GitHub API connection. Do not repeatedly run it while a workflow is queued or in progress.
 
 ## 4. Test it
 Select `triggerDailyCoding` and click Run once. Check the GitHub Actions page:
@@ -24,11 +26,13 @@ https://github.com/Siddhartha23-stack/daily-coding/actions
 
 A successful GitHub dispatch API request returns HTTP 204. Confirm a workflow run actually appears before considering setup complete.
 
-## 5. Avoid duplicate daily runs
-The repository's existing GitHub cron remains enabled as a backup. Until date-based idempotency is implemented and tested, both triggers can potentially start a daily run. Do not install/enable the external trigger for production use until duplicate protection is in place, or disable the GitHub schedule after validating the external trigger.
+## 5. Prevent duplicate schedulers
+The repository's original GitHub cron in `.github/workflows/daily-coding.yml` is still enabled. For the new Apps Script watchdog to be the only daily scheduler, disable the `schedule` block in that workflow (keep `workflow_dispatch` enabled for manual runs) after confirming the external workflow works. Otherwise the GitHub cron can create a second, different daily challenge/email.
 
 ## Important
 - The GitHub token is stored in Apps Script Script Properties; do not paste it into source code or commit it.
-- Apps Script triggers are best-effort and may run slightly before/after 08:30.
+- Apps Script triggers are best-effort; the 15-minute watchdog reduces missed-run risk but is not an uptime or exact-time guarantee.
+- The watchdog checks GitHub Actions status. It cannot prove SMTP email delivery or inbox placement.
+- The 3-dispatch limit is per local calendar day and protects against runaway retries. If all attempts fail, inspect GitHub Actions and Apps Script Executions.
 - If you rotate/revoke the GitHub token, update the Script Property.
-- The external scheduler only dispatches the workflow. The separate monitor checks whether the dedicated workflow started and whether its GitHub run succeeded or failed. SMTP acceptance is not proof that the message reached the inbox.
+- No solution is submitted to LeetCode/Codeforces automatically. Archival still requires your exact `ACCEPTED` issue comment.
