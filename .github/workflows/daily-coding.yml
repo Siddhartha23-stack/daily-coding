@@ -6,8 +6,16 @@ on:
     - cron: "0 3 * * *"
   workflow_dispatch:
     inputs:
+      run_type:
+        description: 'Daily challenge or random unseen problem'
+        required: true
+        type: choice
+        default: random
+        options:
+          - random
+          - daily
       platform:
-        description: 'Problem platform for manual runs'
+        description: 'Platform for random manual runs (daily mode always uses LeetCode)'
         required: true
         type: choice
         default: leetcode
@@ -51,5 +59,5 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           PREFERRED_LANGUAGE: python
-          RUN_MODE: ${{ github.event_name == 'workflow_dispatch' && 'random' || 'daily' }}
+          RUN_MODE: ${{ github.event_name == 'schedule' && 'daily' || github.event.inputs.run_type || 'random' }}
           INPUT_PLATFORM: ${{ github.event.inputs.platform || 'leetcode' }}
