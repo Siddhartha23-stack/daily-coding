@@ -1,0 +1,39 @@
+name: Daily Coding Schedule Monitor
+
+on:
+  schedule:
+    # Check at 09:30 Asia/Kolkata, allowing 60 minutes for the 08:30 run to start.
+    - cron: "0 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  check-daily-run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install monitor dependencies
+        working-directory: automation
+        run: npm install --no-save --no-audit --no-fund axios nodemailer
+
+      - name: Check today's scheduled run and alert if missing or failed
+        working-directory: automation
+        run: node src/monitor-schedule.js
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          DAILY_WORKFLOW_ID: "438118583"
+          EMAIL_USER: ${{ secrets.EMAIL_USER }}
+          EMAIL_PASS: ${{ secrets.EMAIL_PASS }}
+          EMAIL_TO: ${{ secrets.EMAIL_TO }}
