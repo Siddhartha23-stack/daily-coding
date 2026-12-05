@@ -28,7 +28,7 @@ jobs:
         working-directory: automation
         run: npm install --no-audit --no-fund
 
-      - name: Generate daily LeetCode solution and email
+      - name: Generate a new unseen LeetCode problem and email
         working-directory: automation
         run: node src/main.js
         env:
@@ -39,5 +39,5 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           PREFERRED_LANGUAGE: python
-          RUN_MODE: daily
+          RUN_MODE: random
           INPUT_PLATFORM: leetcode
