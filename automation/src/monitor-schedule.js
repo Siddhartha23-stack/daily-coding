@@ -6,7 +6,7 @@ const token = process.env.GITHUB_TOKEN;
 const emailUser = process.env.EMAIL_USER;
 const emailPass = process.env.EMAIL_PASS;
 const emailTo = process.env.EMAIL_TO || emailUser;
-const workflowId = process.env.DAILY_WORKFLOW_ID || '438118583';
+const workflowFile = process.env.DAILY_WORKFLOW_FILE || 'daily-coding-external.yml';
 
 async function main() {
   if (!ownerRepo.includes('/') || !token || !emailUser || !emailPass || !emailTo) {
@@ -19,14 +19,14 @@ async function main() {
   const expectedStart = new Date(utcDate + 'T03:00:00Z');
 
   const response = await axios.get(
-    'https://api.github.com/repos/' + owner + '/' + repo + '/actions/workflows/' + workflowId + '/runs',
+    'https://api.github.com/repos/' + owner + '/' + repo + '/actions/workflows/' + workflowFile + '/runs',
     {
       headers: {
         Authorization: 'Bearer ' + token,
         Accept: 'application/vnd.github+json',
         'X-GitHub-Api-Version': '2022-11-28'
       },
-      params: { per_page: 100, event: 'schedule', created: '>=' + expectedStart.toISOString() },
+      params: { per_page: 100, event: 'workflow_dispatch', created: '>=' + expectedStart.toISOString() },
       timeout: 30000
     }
   );
@@ -41,7 +41,7 @@ async function main() {
 
   const reason = todayRun
     ? 'The scheduled workflow started but finished with conclusion: ' + (todayRun.conclusion || 'unknown') + '.'
-    : 'No scheduled run was found after 08:30 Asia/Kolkata today.';
+    : 'No Google Apps Script-triggered daily run was found after 08:30 Asia/Kolkata today.';
 
   const transporter = nodemailer.createTransport({
     host: 'smtp.gmail.com',
