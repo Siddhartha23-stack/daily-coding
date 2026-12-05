@@ -1,6 +1,6 @@
 # Google Apps Script external scheduler setup
 
-This is an independent trigger for the existing Daily Coding GitHub Actions workflow. It does not submit solutions to LeetCode/Codeforces and does not bypass the explicit ACCEPTED archival gate.
+This is an independent trigger for the dedicated daily LeetCode GitHub Actions workflow (`daily-coding-external.yml`). It does not submit solutions to LeetCode/Codeforces and does not bypass the explicit ACCEPTED archival gate.
 
 ## 1. Create a GitHub token
 Create a fine-grained personal access token for the `Siddhartha23-stack/daily-coding` repository with **Actions: Read and write** permission. Keep the token private.
@@ -31,4 +31,4 @@ The repository's existing GitHub cron remains enabled as a backup. Until date-ba
 - The GitHub token is stored in Apps Script Script Properties; do not paste it into source code or commit it.
 - Apps Script triggers are best-effort and may run slightly before/after 08:30.
 - If you rotate/revoke the GitHub token, update the Script Property.
-- The external scheduler only dispatches the workflow. It does not verify that the job later succeeds; retain the separate monitoring workflow.
+- The external scheduler only dispatches the workflow. The separate monitor checks whether the dedicated workflow started and whether its GitHub run succeeded or failed. SMTP acceptance is not proof that the message reached the inbox.
