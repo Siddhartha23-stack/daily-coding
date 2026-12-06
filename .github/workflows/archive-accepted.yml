@@ -14,8 +14,6 @@ concurrency:
 
 jobs:
   archive:
-    # Let the script decide whether this is an ACCEPTED comment. The script
-    # also verifies that the commenter is the repository owner.
     if: ${{ github.event.issue.pull_request == null }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -32,13 +30,9 @@ jobs:
         id: confirmation
         shell: bash
         run: |
-          node <<'NODE'
-          const fs = require('fs');
-          const event = JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'));
-          const accepted = String(event.comment?.body || '').trim() === 'ACCEPTED';
-          fs.appendFileSync(process.env.GITHUB_OUTPUT, 'accepted=' + String(accepted) + '\\n');
-          console.log(accepted ? 'ACCEPTED confirmation detected.' : 'Not an ACCEPTED confirmation; skipping archival.');
-          NODE
+          accepted=$(node -e "const fs=require('fs'); const e=JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH,'utf8')); process.stdout.write(String(String(e.comment?.body || '').trim() === 'ACCEPTED'))")
+          echo "accepted=$accepted" >> "$GITHUB_OUTPUT"
+          echo "Normalized confirmation result: $accepted"
 
       - name: Install dependencies
         if: steps.confirmation.outputs.accepted == 'true'
