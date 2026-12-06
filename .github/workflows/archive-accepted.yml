@@ -14,7 +14,9 @@ concurrency:
 
 jobs:
   archive:
-    if: ${{ github.event.issue.pull_request == null && github.event.comment.body == 'ACCEPTED' }}
+    # Let the script decide whether this is an ACCEPTED comment. The script
+    # also verifies that the commenter is the repository owner.
+    if: ${{ github.event.issue.pull_request == null }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -26,11 +28,25 @@ jobs:
         with:
           node-version: "20"
 
+      - name: Check normalized confirmation
+        id: confirmation
+        shell: bash
+        run: |
+          node <<'NODE'
+          const fs = require('fs');
+          const event = JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'));
+          const accepted = String(event.comment?.body || '').trim() === 'ACCEPTED';
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, 'accepted=' + String(accepted) + '\\n');
+          console.log(accepted ? 'ACCEPTED confirmation detected.' : 'Not an ACCEPTED confirmation; skipping archival.');
+          NODE
+
       - name: Install dependencies
+        if: steps.confirmation.outputs.accepted == 'true'
         working-directory: automation
         run: npm install --omit=dev --no-audit --no-fund
 
       - name: Archive only after owner confirmation
+        if: steps.confirmation.outputs.accepted == 'true'
         run: node automation/src/archive-approved.js
         env:
           GITHUB_TOKEN: ${{ github.token }}
